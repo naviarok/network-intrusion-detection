@@ -1,4 +1,4 @@
-# All settings used by explore.py, preprocessing_study.py, main.py and test.py.
+# All settings used by explore.py, main.py and test.py.
 
 seed: 42
 
@@ -8,58 +8,16 @@ data:
   # The file names are swapped in this copy: the "testing-set" file holds the 175,341 training rows.
   train_file: UNSW_NB15_testing-set.csv
   test_file: UNSW_NB15_training-set.csv
-  remove_duplicates: true    # drop rows that repeat another row of the train file
-  val_size: 0.2              # share of the train file kept aside for validation
 
 preprocessing:
   scaling: log_standard      # none | standard | log_standard (log(1+x), then standardization)
   min_frequency: 100         # rarer categories share one "infrequent" one-hot column
-  drop_features: []          # e.g. [sttl, dttl, ct_state_ttl] to remove the TTL features
 
-threshold:                   # alarm threshold of the binary model, chosen on validation
+threshold:                   # alarm threshold of the binary model, chosen on pooled out-of-fold scores
   max_false_alarm_rate: 0.05 # lowest threshold that flags at most 5% of normal flows
   step: 0.01
 
-# Hyperparameter search spaces. Every combination is trained on the train part and
-# scored on the validation part; the best one per task is saved.
-search:
-  binary:                    # selection score: detection rate at the chosen threshold
-    logistic_regression:
-      C: [0.01, 0.1, 1, 10]
-      max_iter: [2000]
-    decision_tree:
-      max_depth: [5, 10, 20, null]
-      min_samples_leaf: [1, 10]
-    random_forest:
-      n_estimators: [100]
-      max_depth: [10, 20]
-      min_samples_leaf: [1, 5]
-  multiclass:                # trained on attack flows only; selection score: macro F1 (every category counts equally)
-    logistic_regression:
-      C: [0.1, 1, 10]
-      class_weight: [null, balanced]
-      max_iter: [2000]
-    decision_tree:
-      max_depth: [10, 20, null]
-      min_samples_leaf: [1, 10]
-      class_weight: [null, balanced]
-    random_forest:
-      n_estimators: [100]
-      max_depth: [20]
-      min_samples_leaf: [1, 5]
-      class_weight: [null, balanced_subsample]
-
-# Fixed models used by preprocessing_study.py to compare preprocessing choices.
-study:
-  models:
-    logistic_regression: {C: 1, max_iter: 2000}
-    knn: {n_neighbors: 5}
-    decision_tree: {max_depth: 10}
-    random_forest: {n_estimators: 100, max_depth: 20, min_samples_leaf: 1}
-  scalings: [none, standard, log_standard]
-  ttl_features: [sttl, dttl, ct_state_ttl]
-
-# Settings of the analyses printed by explore.py and test.py.
+# Reporting settings
 analysis:
   skewed_columns: [dur, sbytes, dbytes, rate, sload, dload]   # shown by explore.py
   rare_classes: [Analysis, Backdoor, Shellcode, Worms]        # fewer than 2,000 flows each in the train file
@@ -73,3 +31,27 @@ output:
   model_path: models/best_model.pkl
   figures_dir: figures
   results_dir: results
+# Each row is a prespecified comparison. The order breaks exact ties.
+cv:
+  folds: 5
+  mask_rate: 0.05
+  binary:
+    forest_log: {model: random_forest, params: &rf {n_estimators: 100, max_depth: 20, min_samples_leaf: 1}}
+    forest_raw: {model: random_forest, params: *rf, scaling: none}
+    forest_standard: {model: random_forest, params: *rf, scaling: standard}
+    forest_no_ttl: {model: random_forest, params: *rf, drop: [sttl, dttl, ct_state_ttl]}
+    forest_leaf5: {model: random_forest, params: &rf5 {n_estimators: 100, max_depth: 20, min_samples_leaf: 5}}
+    tree: {model: decision_tree, params: {max_depth: 20, min_samples_leaf: 10}}
+    logit_standard: {model: logistic_regression, params: &lr {alpha: 1.0, max_iter: 2000}, scaling: standard}
+    logit_log: {model: logistic_regression, params: *lr}
+    logit_unpooled: {model: logistic_regression, params: *lr, frequency: null}
+  multiclass:
+    forest_balanced: {model: random_forest, params: {n_estimators: 100, max_depth: 20, min_samples_leaf: 5, class_weight: balanced_subsample}}
+    forest_leaf5: {model: random_forest, params: *rf5}
+    forest_leaf1: {model: random_forest, params: *rf}
+    tree: {model: decision_tree, params: {max_depth: 10, min_samples_leaf: 10}}
+    logit: {model: logistic_regression, params: *lr}
+  missing:
+    mean: {model: logistic_regression, params: *lr, impute: mean}
+    median: {model: logistic_regression, params: *lr, impute: median}
+

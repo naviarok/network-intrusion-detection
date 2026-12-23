@@ -1,7 +1,7 @@
 """Independent test and inference with the saved models (never retrains anything).
 
 Without arguments: evaluates models/best_model.pkl on the official test file, which was
-never seen during training (detection, false alarms, attack categories, rare classes),
+held out as a file during training (detection, false alarms, attack categories, rare classes),
 then shows predictions for a few test flows.
 With --input: predicts every flow of your own CSV file (same columns as the dataset).
 
@@ -13,6 +13,7 @@ import argparse
 import pandas as pd
 
 from src.data import load_raw
+from src.diagnostics import diagnostics
 from src.evaluate import (binary_scores, detection_by_category, false_alarm_rate_by, multiclass_report,
                           plot_confusion_and_roc, plot_false_alarms, plot_multiclass_confusion, ttl_shift)
 from src.model import predict_flows
@@ -21,7 +22,7 @@ from src.utils import load_config, load_model, save_figure, save_table, section
 def evaluate_on_test(bundle, cfg):
     """Print and save every test-set result used in the report.
 
-    The train file is only read to compare its TTL distribution and class order with the test file.
+    The train file is only read to compare its TTL distribution and feature overlap with the test file.
     """
     figures, results, analysis = cfg["output"]["figures_dir"], cfg["output"]["results_dir"], cfg["analysis"]
     train_file, test = load_raw(cfg)
@@ -64,7 +65,9 @@ def evaluate_on_test(bundle, cfg):
                 "test_multiclass_confusion.png")
 
     section("Complete system: alarm, then category (all test flows, 10 classes)")
-    system = multiclass_report(test["attack_cat"], predict_flows(bundle, test)["predicted category"])
+    predicted = predict_flows(bundle, test)["predicted category"]
+    diagnostics(train_file, test, bundle, p_attack, predicted, results)
+    system = multiclass_report(test["attack_cat"], predicted)
     print(system.round(3).to_string())
     save_table(system, results, "test_system.csv")
 

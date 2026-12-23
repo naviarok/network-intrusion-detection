@@ -26,9 +26,9 @@ def build_model(name, params, data, cfg, scaling=None):
     Args:
         name: key of CLASSIFIERS.
         params: hyperparameters of the classifier.
-        data: Datasets object (gives the feature column names).
+        data: Column specification (gives the feature column names).
         cfg: configuration dictionary.
-        scaling: overrides cfg["preprocessing"]["scaling"] (used by the preprocessing study).
+        scaling: overrides cfg["preprocessing"]["scaling"].
     """
     classifier = CLASSIFIERS[name](**params)
     if "random_state" in classifier.get_params():

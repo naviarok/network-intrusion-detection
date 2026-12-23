@@ -1,30 +1,15 @@
-"""Loading UNSW-NB15 and building the train / validation / test sets."""
+"""Loading UNSW-NB15 and building the development and test sets."""
 import io
 import os
 import urllib.request
 import zipfile
-from dataclasses import dataclass
+
 
 import pandas as pd
-from sklearn.model_selection import train_test_split
+
 
 CATEGORICAL = ["proto", "service", "state"]
 NOT_FEATURES = ["id", "label", "attack_cat"]
-
-
-@dataclass
-class Datasets:
-    """The three data splits and the names of the feature columns."""
-    train: pd.DataFrame
-    val: pd.DataFrame
-    test: pd.DataFrame
-    numeric: list
-    categorical: list
-
-    @property
-    def features(self):
-        """All feature names: numeric first, then categorical."""
-        return self.numeric + self.categorical
 
 
 def download_data(cfg):
@@ -60,24 +45,3 @@ def remove_duplicates(df, features):
     validation score look better than it is.
     """
     return df.drop_duplicates(subset=features + ["attack_cat"])
-
-
-def load_datasets(cfg, remove_dups=None, drop_features=None):
-    """Prepare the data used by every script.
-
-    The train file is (optionally) de-duplicated, then split into train and validation,
-    stratified on attack_cat so that rare categories such as Worms appear in both parts.
-    The official test file is left untouched. The two keyword arguments override the
-    config (used by the preprocessing study).
-    """
-    remove_dups = cfg["data"]["remove_duplicates"] if remove_dups is None else remove_dups
-    drop = cfg["preprocessing"]["drop_features"] if drop_features is None else drop_features
-
-    train_file, test = load_raw(cfg)
-    numeric, categorical = feature_columns(train_file, drop)
-    if remove_dups:
-        # duplicates are judged on all 42 features, even when some are dropped from the model
-        train_file = remove_duplicates(train_file, feature_columns(train_file)[0] + CATEGORICAL)
-    train, val = train_test_split(train_file, test_size=cfg["data"]["val_size"],
-                                  stratify=train_file["attack_cat"], random_state=cfg["seed"])
-    return Datasets(train, val, test, numeric, categorical)

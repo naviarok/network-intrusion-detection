@@ -36,11 +36,11 @@
     <section class="result {% if result.alarm %}result-alarm{% else %}result-normal{% endif %}" aria-live="polite">
       <p class="result-kicker">{% if result.alarm %}Alarm raised{% else %}No alarm{% endif %}</p>
       <h2>{% if result.alarm %}{{ result.category }} attack{% else %}Normal traffic{% endif %}</h2>
-      <div class="meter" role="img" aria-label="Attack probability {{ result.percent }} percent">
+      <div class="meter" role="img" aria-label="Attack score {{ result.percent }} percent">
         <div class="meter-fill" style="width: {{ result.percent }}%"></div>
         <div class="meter-mark" style="left: {{ result.threshold }}%"></div>
       </div>
-      <p class="meter-caption">Attack probability <strong>{{ result.percent }}%</strong>
+      <p class="meter-caption">Attack score <strong>{{ result.percent }}%</strong>
         · alarm threshold {{ result.threshold }}%</p>
     </section>
   {% endif %}

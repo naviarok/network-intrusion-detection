@@ -1,118 +1,69 @@
-# Network Intrusion Detection on UNSW-NB15
+# Network intrusion detection on UNSW-NB15
 
-Integrated project, Machine Learning course (Prof. Youness Moukafih), UIR 2026/2027, Subject 13.
+International University of Rabat, 2026–2027. Machine Learning, Subject 13. Prof. Youness Moukafih.
 
-Team: Walid El Haimer, Ayman Ezzougari, Ahmed Ilyas Elmoussi, Ahmed Graoui.
+Walid El Haimer, Ayman Ezzougari, Ahmed Ilyas Elmoussi and Ahmed Graoui.
 
-Repository: https://github.com/naviarok/network-intrusion-detection
+This revision builds on [the GitHub project at ffe5ed4](https://github.com/naviarok/network-intrusion-detection/tree/ffe5ed4e4e0e171a8d63e58a2871bb18041d855a). It uses both CSVs from ML_PRJ.zip. The included model was fitted from scratch. The earlier uploaded pickle is unnecessary.
 
-![The web interface: describe a flow and the model says whether it is an attack, and which kind](docs/web_interface.png)
+## Quick start
 
-The system reads the statistics of a network flow (duration, bytes, packets, TTL, protocol, …) and
-answers two questions:
+Extract the whole folder and run commands from the directory containing main.py. Use 64-bit Python 3.12. These commands use Windows PowerShell.
 
-1. **Binary:** is the flow normal traffic or an attack? (column `label`)
-2. **Multiclass:** which of the 10 categories is it? (column `attack_cat`: Normal and 9 attack types,
-   including the rare Analysis, Backdoor, Shellcode and Worms)
-
-As the project guidelines ask, the focus is on understanding the data and justifying the preprocessing,
-using simple models from the course (logistic regression, k-nearest neighbours, decision tree, random forest).
-The written report is in [`report/report.pdf`](report/report.pdf) and the slides in
-[`report/slides.pdf`](report/slides.pdf).
-
-## Installation
-
-Python 3.14 (any recent Python 3 with the versions below should work).
-
-```
-python -m venv .venv
-.venv\Scripts\activate          # Windows  (Linux/macOS: source .venv/bin/activate)
-pip install -r requirements.txt
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe test.py
+.\.venv\Scripts\python.exe -m unittest -v verify
+.\.venv\Scripts\python.exe webapp/manage.py runserver
 ```
 
-The dataset (two CSV files, 47 MB) is downloaded automatically into `data/raw/` the first time a script
-runs. Source: the official UNSW-NB15 partitions (https://research.unsw.edu.au/projects/unsw-nb15-dataset),
-mirrored at https://huggingface.co/datasets/Mireu-Lab/UNSW-NB15.
-In this copy the two file names are swapped (the "testing-set" file has the 175,341 training rows);
-`configs/config.yaml` takes care of it.
+Open http://127.0.0.1:8000/ for the local demo. Press Ctrl+C to stop. On Linux or macOS, create the environment with python3.12 and use .venv/bin/python. The demonstration menu favors correct examples. Only the full evaluation measures error rates. Treat the score as a classifier output, not a calibrated risk estimate. Load serialized models only from a trusted source.
 
-## Usage
+## Reproduction
 
-Run every command from this folder.
-
-| Command | What it does | Time |
-|---|---|---|
-| `python explore.py` | Data exploration: class balance, duplicates, skew, TTL. Saves plots to `figures/` | ~10 s |
-| `python preprocessing_study.py` | Compares preprocessing choices (scaling, duplicates, TTL features) | ~3-4 min |
-| `python main.py` | **Training entry point**: loads and preprocesses the data, searches the hyperparameters of every model for both tasks, chooses the alarm threshold, saves `models/best_model.pkl` | ~3 min |
-| `python test.py` | **Independent test**: loads the saved model (no retraining) and evaluates it on the official test file, analyses false alarms and rare classes, and shows predictions for a few flows | ~15 s |
-| `python test.py --input flows.csv` | **Inference** on your own flows (same columns as the dataset); writes `predictions.csv` | seconds |
-
-### Web interface
-
-A one-page Django website lets anyone try the saved model without writing code: fill in the 42
-features of a flow (the three text features are drop-down menus) and the page shows the attack
-probability, whether an alarm is raised, and the predicted attack category. A menu loads real test
-flows of each category as starting points (screenshot at the top of this page).
+After activating that environment, run the following commands in order. Training overwrites the model and cross-validation tables. Test evaluation overwrites the test tables. Restart the web server after retraining.
 
 ```
+python explore.py
+python main.py --imputation-study
+python test.py
+python -m unittest -v verify
 cd webapp
-python manage.py runserver      # then open http://127.0.0.1:8000
-python manage.py test           # 6 tests of the page
+python manage.py test
 ```
 
-It needs `models/best_model.pkl` (included) and uses the same `src/` code as `test.py`.
+The optional --imputation-study flag runs the controlled missing-value comparison. Running main.py alone still selects and fits both classifiers. The preprocessing_study.py entry point reruns the same controlled experiments without saving the model. The notebook intr_det.ipynb reads saved tables and shows how to reproduce the experiment. Install Jupyter separately only if using the notebook.
 
-`main.py` and `test.py` are independent: `test.py` only needs `models/best_model.pkl`, which is included
-in the repository. Every script accepts `--config path/to/config.yaml`. All settings (paths, seed,
-validation size, preprocessing options, hyperparameter search spaces, alarm threshold rule) are in
-[`configs/config.yaml`](configs/config.yaml); the fixed seed (42) makes every run give the same numbers.
-Result tables are written as CSV files to `results/`.
+For a separate CSV use `python test.py --input flows.csv --output predictions.csv`. Supply all 42 features with the original names. Omit id, label and attack_cat. The saved threshold is applied before rounding the score for display.
 
-## Method in short
+## Experimental design
 
-* **Data:** official train file (175,341 flows) and test file (82,332 flows). 38.6% of the train file are
-  exact duplicates and are removed, then 20% is kept aside for validation (stratified by category).
-  The test file is only used by `test.py`.
-* **Preprocessing:** numeric features → `log(1+x)` then standardization; `proto`, `service`, `state` →
-  one-hot encoding, with rare values grouped and unseen values (state ACC/CLO in test) handled.
-  All statistics are learned on the training part only (inside a scikit-learn `Pipeline`).
-* **Two-stage system:** stage 1 decides normal vs attack; flows that raise an alarm go to stage 2, which
-  names the attack category (it is trained on attack flows only, so the two answers never contradict).
-* **Models and search space:** logistic regression, decision tree and random forest, see `search` in the
-  config. The binary model is selected by its detection rate when at most 5% of normal validation flows
-  raise an alarm; the category model by macro F1, so that rare classes count as much as common ones.
-* **Results (test file):** random forests win both stages. Detection rate 0.964 with a false alarm rate of
-  0.168 (the threshold allowed 5% on validation: the report explains this distribution shift);
-  macro F1 over the 9 attack categories 0.526.
+* File roles follow row counts. The mirror's testing-set file contains 175,341 development rows. The training-set file contains 82,332 evaluation rows. Training reads only the development file.
+* Remove repeats of all inputs and attack_cat, preserving conflicting labels. Group the 107,740 retained rows by the 39 inputs shared across model variants and stratify by category with seed 42. Every candidate uses the same five held-out folds. Matching groups cannot cross folds.
+* Fit transformations on four folds and score the fifth. Each row receives one out-of-fold prediction. Pool the binary scores and choose the lowest cutoff on the 0.01 grid that flags at most 5% of normal development flows. This constraint applies to the aggregate. Rank candidates by the mean fold recall at that cutoff. These are model selection scores, not a nested estimate.
+* Rank family classifiers by the mean of five macro F1 scores on attack rows only. Report sample SD with divisor four. Refit the selected pipelines on all eligible rows.
+* All model settings live in configs/config.yaml. The full experiment contains nine binary, five family and two imputation settings. Comparisons include log scaling, standardization, rare-level pooling, TTL removal, leaf size and class weighting. The missingness study uses one identical 5% random numeric mask for both policies. Both original CSVs have zero nulls.
+* The selected detector uses 100 trees, depth 20, minimum leaf size 1, and omits sttl, dttl and ct_state_ttl. The family model uses all 42 fields, 100 trees, depth 20, minimum leaf size 5 and balanced_subsample. Each model uses the log and standardization pipeline. The detector threshold is 0.64.
 
-## Repository structure
+## Evidence
 
-| File or path | Purpose |
-|---|---|
-| `README.md` | Installation and usage instructions |
-| `requirements.txt` | Python dependencies |
-| `configs/config.yaml` | Paths, preprocessing options, hyperparameter search spaces |
-| `explore.py` | Data exploration script |
-| `preprocessing_study.py` | Experiments comparing preprocessing choices |
-| `main.py` | Training entry point |
-| `test.py` | Independent test and inference with the trained model |
-| `src/data.py` | Data loading, duplicate removal, train/validation split |
-| `src/preprocessing.py` | Preprocessing pipeline (scaling, one-hot encoding) |
-| `src/model.py` | Model definitions and prediction on new flows |
-| `src/train.py` | Hyperparameter search and alarm threshold choice |
-| `src/evaluate.py` | Metrics, false alarm and per-category analysis, plots |
-| `src/explore.py` | Exploration tables and plots |
-| `src/utils.py` | Configuration, saving/loading, small helpers |
-| `src/theme.py` | Dark green colour theme shared by every plot |
-| `webapp/` | Django web interface: `detector/predictor.py` (link to the model), `forms.py`, `views.py`, template, stylesheet, tests |
-| `models/best_model.pkl` | Saved models (binary + multiclass) and alarm threshold |
-| `results/` | Result tables (CSV) produced by the scripts |
-| `figures/` | Plots produced by the scripts |
-| `report/` | Written report and slides (LaTeX sources and PDFs) |
-| `docs/` | Screenshot of the web interface shown at the top of this README |
+| Measure | Five-fold mean | Test |
+|---|---:|---:|
+| Attack detection | 90.58% | 95.95% |
+| False alarm rate | 4.94% | 16.87% |
+| Attack-only macro F1 | 0.6283 | 0.5263 |
 
-## Reference
+The end-to-end model has macro F1 of 0.5066 over ten labels. The 5% target did not transfer to the separate test file. The revised protocol documents uncertainty and trade-offs. The original repository reports slightly better test results.
 
-N. Moustafa and J. Slay, "UNSW-NB15: a comprehensive data set for network intrusion detection systems
-(UNSW-NB15 network data set)", Military Communications and Information Systems Conference (MilCIS), 2015.
+- results/fold_assignments.csv and fold_balance.csv audit the per-ID assignment and class counts.
+- results/folds_*.csv and cv_*.csv contain every fold and the aggregated scores.
+- results/test_*.csv, confusion.csv and system_confusion.csv describe the frozen system.
+- results/errors_*.csv and profile_overlap.csv identify false alarms and overlap on all 42 original inputs. The two groups have different prevalence. A new 42-field profile may still match on the 39 detector fields.
+- baseline/ preserves selected upstream CSVs for comparison. They use an older single holdout and are excluded from training.
+- figures/ contains output from explore.py and test.py.
+
+## Sources
+
+N. Moustafa and J. Slay, UNSW-NB15, MilCIS 2015. See [UNSW dataset terms and citation](https://research.unsw.edu.au/projects/unsw-nb15-dataset). The included partitions are for this academic project. The fallback downloader uses [Mireu-Lab's copy](https://huggingface.co/datasets/Mireu-Lab/UNSW-NB15).
+

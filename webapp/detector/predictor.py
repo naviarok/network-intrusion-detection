@@ -41,8 +41,7 @@ def category_choices():
 def examples():
     """One real test flow per category that the model classifies correctly: {category: {feature: value}}.
 
-    The model is wrong on part of the test flows (e.g. 16.8% of normal flows raise an
-    alarm), so a random example could start the demo with a mistake. We draw up to 50
+    The model is wrong on part of the test flows, so a random example could start the demo with a mistake. We draw up to 50
     random flows per category and keep the first correct one (or the first one, if none is).
     """
     _, test = load_raw(config())
